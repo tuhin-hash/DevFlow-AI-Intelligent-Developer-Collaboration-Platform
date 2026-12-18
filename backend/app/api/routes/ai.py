@@ -1,13 +1,15 @@
 """AI Code Reviewer and Debugging Assistant API routes."""
 
 import json
-from fastapi import APIRouter, Depends
+from typing import List
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.core.security import get_current_user
 from app.db.session import get_db
 from app.models.models import AIReviewHistory, User
 from app.schemas.schemas import (
+    AIReviewHistoryOut,
     AIStatusOut,
     CodeReviewOut,
     CodeReviewRequest,
@@ -58,6 +60,23 @@ async def code_review(
     return result
 
 
+@router.get("/history", response_model=List[AIReviewHistoryOut])
+def ai_history(
+    limit: int = Query(15, ge=1, le=50),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> List[AIReviewHistoryOut]:
+    """Return recent AI review and debugging history for the current user."""
+    records = (
+        db.query(AIReviewHistory)
+        .filter(AIReviewHistory.user_id == current_user.id)
+        .order_by(AIReviewHistory.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    return [AIReviewHistoryOut.model_validate(r) for r in records]
+
+
 @router.post("/debug", response_model=DebugAssistantOut)
 async def debug_assistant(
     payload: DebugAssistantRequest,
@@ -94,3 +113,20 @@ async def debug_assistant(
     )
     db.commit()
     return result
+
+
+@router.get("/history", response_model=List[AIReviewHistoryOut])
+def ai_history(
+    limit: int = Query(15, ge=1, le=50),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> List[AIReviewHistoryOut]:
+    """Return recent AI review and debugging history for the current user."""
+    records = (
+        db.query(AIReviewHistory)
+        .filter(AIReviewHistory.user_id == current_user.id)
+        .order_by(AIReviewHistory.created_at.desc())
+        .limit(limit)
+        .all()
+    )
+    return [AIReviewHistoryOut.model_validate(r) for r in records]

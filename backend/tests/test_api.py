@@ -219,3 +219,71 @@ def test_ai_code_review_and_debug_fallback(client: TestClient, monkeypatch):
     assert debug.status_code == 200
     assert debug.json()["is_fallback"] is True
     assert len(debug.json()["possible_fixes"]) >= 1
+
+    history = client.get("/api/v1/ai/history", headers=headers)
+    assert history.status_code == 200
+    assert len(history.json()) == 2
+
+
+def test_ai_ollama_valid_and_malformed_responses(client: TestClient, monkeypatch):
+    import httpx
+
+    headers = _register_and_headers(client, "ollama@devflow.ai", role="developer")
+
+    class FakeResponse:
+        def __init__(self, payload: dict):
+            self._payload = payload
+
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return self._payload
+
+    class FakeClientValid:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url):
+            return FakeResponse({"models": [{"name": "llama3.2:latest"}]})
+
+        async def post(self, url, json=None):
+            return FakeResponse(
+                {
+                    "response": '{"overall_assessment": "Clean code", "quality_score": 90, "issues": [], "suggested_improvements": ["Add docstring"], "improved_code": "def f(): pass"}'
+                }
+            )
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeClientValid)
+    status_resp = client.get("/api/v1/ai/status", headers=headers)
+    assert status_resp.status_code == 200
+    assert status_resp.json()["available"] is True
+    assert "llama3.2:latest" in status_resp.json()["models"]
+
+    review_resp = client.post(
+        "/api/v1/ai/code-review",
+        headers=headers,
+        json={"language": "python", "code": "def f(): pass", "model": "llama3.2:latest"},
+    )
+    assert review_resp.status_code == 200
+    assert review_resp.json()["is_fallback"] is False
+    assert review_resp.json()["quality_score"] == 90
+
+    class FakeClientMalformed(FakeClientValid):
+        async def post(self, url, json=None):
+            return FakeResponse({"response": "NOT VALID JSON AT ALL"})
+
+    monkeypatch.setattr(httpx, "AsyncClient", FakeClientMalformed)
+    malformed_resp = client.post(
+        "/api/v1/ai/code-review",
+        headers=headers,
+        json={"language": "python", "code": "eval(user_input)"},
+    )
+    assert malformed_resp.status_code == 200
+    assert malformed_resp.json()["is_fallback"] is True

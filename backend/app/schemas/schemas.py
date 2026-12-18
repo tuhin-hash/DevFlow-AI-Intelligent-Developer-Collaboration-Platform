@@ -207,6 +207,17 @@ class DebugAssistantOut(BaseModel):
     disclaimer: str
 
 
+class AIReviewHistoryOut(BaseModel):
+    id: int
+    mode: str
+    language: str
+    model_used: str
+    status: str
+    created_at: datetime
+
+    model_config = {"from_attributes": True}
+
+
 class AnalyticsOverviewOut(BaseModel):
     total_projects: int
     total_developers: int

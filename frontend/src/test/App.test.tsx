@@ -144,4 +144,133 @@ describe("DevFlow AI Frontend", () => {
       expect(screen.getByText("SQL injection risk detected.")).toBeInTheDocument();
     });
   });
+
+  it("handles login error notification gracefully", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ detail: "Invalid email or password" }), { status: 401 }))
+    );
+
+    render(<App />);
+    await userEvent.type(screen.getByLabelText(/email address/i), "bad@devflow.ai");
+    await userEvent.type(screen.getByLabelText(/password/i), "wrongpass");
+    const submitBtns = screen.getAllByRole("button", { name: /sign in/i });
+    await userEvent.click(submitBtns[submitBtns.length - 1]);
+
+    expect(await screen.findAllByText("Invalid email or password")).not.toHaveLength(0);
+  });
+
+  it("supports creating a project and running AI debugger", async () => {
+    localStorage.setItem("devflow_access_token", "fake-jwt-token");
+    const projectsList = [
+      {
+        id: 1,
+        name: "Core API",
+        description: "Backend services",
+        status: "active",
+        deadline: "2027-01-15",
+        owner_id: 1,
+        owner_name: "Alex Mercer",
+        total_issues: 0,
+        resolved_issues: 0,
+        progress_percent: 0,
+        members: [],
+        created_at: "2026-12-01T00:00:00Z",
+        updated_at: "2026-12-01T00:00:00Z",
+      },
+    ];
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.endsWith("/auth/me")) {
+          return new Response(
+            JSON.stringify({
+              id: 1,
+              full_name: "Alex Mercer",
+              email: "alex.mercer@devflow.ai",
+              role: "admin",
+              avatar_color: "#F97316",
+              is_active: true,
+              created_at: "2026-12-01T00:00:00Z",
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.endsWith("/analytics/overview")) {
+          return new Response(
+            JSON.stringify({
+              total_projects: 1,
+              total_developers: 1,
+              total_issues: 0,
+              resolved_issues: 0,
+              pending_issues: 0,
+              task_completion_percentage: 0,
+              severity_distribution: [],
+              weekly_activity: [],
+              project_progress: [],
+              developer_workload: [],
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.includes("/activities") || url.endsWith("/auth/users")) {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        if (url.endsWith("/projects") && init?.method === "POST") {
+          const newProj = { ...projectsList[0], id: 2, name: "New Microservice" };
+          projectsList.push(newProj);
+          return new Response(JSON.stringify(newProj), { status: 201 });
+        }
+        if (url.endsWith("/projects")) {
+          return new Response(JSON.stringify(projectsList), { status: 200 });
+        }
+        if (url.endsWith("/ai/status")) {
+          return new Response(
+            JSON.stringify({
+              available: true,
+              base_url: "http://127.0.0.1:11434",
+              models: ["llama3.2:3b"],
+              default_model: "llama3.2:3b",
+              message: "Online",
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.endsWith("/ai/debug")) {
+          return new Response(
+            JSON.stringify({
+              error_explanation: "Row lookup returned None.",
+              likely_causes: ["Missing record in DB"],
+              debugging_steps: ["Check query filter"],
+              possible_fixes: ["Guard with if row is None"],
+              corrected_code: "if row is None: return 0",
+              model_used: "llama3.2:3b",
+              is_fallback: false,
+              disclaimer: "Advisory only.",
+            }),
+            { status: 200 }
+          );
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      })
+    );
+
+    render(<App />);
+    expect(await screen.findByText("Total Projects")).toBeInTheDocument();
+
+    // Navigate to Projects and create a project
+    await userEvent.click(screen.getByRole("link", { name: /projects/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /new project/i }));
+    await userEvent.type(screen.getByLabelText(/project name/i), "New Microservice");
+    await userEvent.type(screen.getByLabelText(/description/i), "Service for testing");
+    await userEvent.click(screen.getByRole("button", { name: /create project/i }));
+    expect(await screen.findByText("New Microservice")).toBeInTheDocument();
+
+    // Navigate to AI Debugger and run diagnosis
+    await userEvent.click(screen.getByRole("link", { name: /ai debugger/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /analyze & suggest fix/i }));
+    expect(await screen.findByText("Row lookup returned None.")).toBeInTheDocument();
+  });
 });

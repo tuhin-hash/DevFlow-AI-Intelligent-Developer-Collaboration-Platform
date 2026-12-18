@@ -297,3 +297,112 @@ def test_ai_ollama_valid_and_malformed_responses(client: TestClient, monkeypatch
     )
     assert malformed_resp.status_code == 200
     assert malformed_resp.json()["is_fallback"] is True
+
+
+def test_auth_duplicate_email_and_invalid_token(client: TestClient):
+    _register_and_headers(client, "dup@devflow.ai")
+    dup = client.post(
+        "/api/v1/auth/register",
+        json={"full_name": "Dup User", "email": "dup@devflow.ai", "password": "Password123!"},
+    )
+    assert dup.status_code == 400
+
+    bad_token = client.get("/api/v1/auth/me", headers={"Authorization": "Bearer invalid.jwt.token"})
+    assert bad_token.status_code == 401
+
+
+def test_production_jwt_secret_guard():
+    from app.core.config import Settings
+
+    with pytest.raises(ValueError):
+        Settings(APP_ENV="production", JWT_SECRET_KEY="devflow-ai-local-dev-secret-change-in-production")
+
+    prod_ok = Settings(APP_ENV="production", JWT_SECRET_KEY="a" * 32)
+    assert prod_ok.APP_ENV == "production"
+
+
+def test_issue_filtering_and_error_handling(client: TestClient):
+    headers = _register_and_headers(client, "filter@devflow.ai")
+    proj = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={"name": "FilterProj", "description": "Testing filters", "status": "active", "member_ids": []},
+    ).json()
+
+    client.post(
+        "/api/v1/issues",
+        headers=headers,
+        json={
+            "title": "Critical Auth Bug",
+            "description": "Token validation fails",
+            "priority": "critical",
+            "severity": "critical",
+            "project_id": proj["id"],
+            "assignee_id": None,
+        },
+    )
+    client.post(
+        "/api/v1/issues",
+        headers=headers,
+        json={
+            "title": "Minor UI Polish",
+            "description": "Button spacing",
+            "priority": "low",
+            "severity": "minor",
+            "project_id": proj["id"],
+            "assignee_id": None,
+        },
+    )
+
+    crit = client.get("/api/v1/issues?priority=critical&search=Auth", headers=headers).json()
+    assert len(crit) == 1
+    assert crit[0]["title"] == "Critical Auth Bug"
+
+    not_found = client.get("/api/v1/issues/99999", headers=headers)
+    assert not_found.status_code == 404
+
+    proj_not_found = client.get("/api/v1/projects/99999", headers=headers)
+    assert proj_not_found.status_code == 404
+
+
+def test_analytics_with_multiple_records(client: TestClient):
+    h1 = _register_and_headers(client, "u1@devflow.ai")
+    h2 = _register_and_headers(client, "u2@devflow.ai")
+    u1_id = client.get("/api/v1/auth/me", headers=h1).json()["id"]
+
+    p1 = client.post(
+        "/api/v1/projects",
+        headers=h1,
+        json={"name": "Proj A", "description": "Desc A", "status": "active", "member_ids": []},
+    ).json()
+    p2 = client.post(
+        "/api/v1/projects",
+        headers=h2,
+        json={"name": "Proj B", "description": "Desc B", "status": "active", "member_ids": []},
+    ).json()
+
+    i1 = client.post(
+        "/api/v1/issues",
+        headers=h1,
+        json={"title": "Issue 1", "description": "Desc 1", "priority": "high", "severity": "major", "project_id": p1["id"], "assignee_id": u1_id},
+    ).json()
+    client.post(
+        "/api/v1/issues",
+        headers=h1,
+        json={"title": "Issue 2", "description": "Desc 2", "priority": "low", "severity": "minor", "project_id": p1["id"], "assignee_id": u1_id},
+    )
+    client.post(
+        "/api/v1/issues",
+        headers=h2,
+        json={"title": "Issue 3", "description": "Desc 3", "priority": "critical", "severity": "critical", "project_id": p2["id"], "assignee_id": None},
+    )
+
+    client.put(f"/api/v1/issues/{i1['id']}", headers=h1, json={"status": "resolved"})
+
+    overview = client.get("/api/v1/analytics/overview", headers=h1).json()
+    assert overview["total_projects"] == 2
+    assert overview["total_developers"] == 2
+    assert overview["total_issues"] == 3
+    assert overview["resolved_issues"] == 1
+    assert overview["pending_issues"] == 2
+    assert overview["task_completion_percentage"] == 33.3

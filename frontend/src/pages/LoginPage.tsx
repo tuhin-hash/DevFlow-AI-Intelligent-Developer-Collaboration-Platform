@@ -13,7 +13,6 @@ export function LoginPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState<"developer" | "admin">("developer");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,8 +25,8 @@ export function LoginPage() {
         await login(email, password);
         showToast("Welcome back to DevFlow AI", "success");
       } else {
-        await register(fullName, email, password, role);
-        showToast("Account created successfully", "success");
+        await register(fullName, email, password, "developer");
+        showToast("Developer account created successfully", "success");
       }
       navigate("/");
     } catch (err) {
@@ -154,23 +153,6 @@ export function LoginPage() {
                 />
               </div>
             </div>
-
-            {mode === "register" && (
-              <div>
-                <label className="block text-xs font-medium text-[#94A3B8] mb-1.5" htmlFor="role">
-                  Role
-                </label>
-                <select
-                  id="role"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as "developer" | "admin")}
-                  className="devflow-input"
-                >
-                  <option value="developer">Developer</option>
-                  <option value="admin">Admin</option>
-                </select>
-              </div>
-            )}
 
             <button type="submit" disabled={submitting} className="devflow-btn-primary w-full">
               <span>{submitting ? "Please wait..." : mode === "login" ? "Sign In" : "Create Account"}</span>

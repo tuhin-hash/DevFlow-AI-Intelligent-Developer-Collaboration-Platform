@@ -4,10 +4,23 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.security import create_access_token, get_current_user, hash_password, verify_password
+from app.core.security import (
+    create_access_token,
+    get_current_user,
+    hash_password,
+    require_admin,
+    verify_password,
+)
 from app.db.session import get_db
 from app.models.models import User
-from app.schemas.schemas import AuthResponse, UserLogin, UserOut, UserRegister, UserUpdate
+from app.schemas.schemas import (
+    AuthResponse,
+    UserLogin,
+    UserOut,
+    UserRegister,
+    UserRoleUpdate,
+    UserUpdate,
+)
 from app.services.activity_service import log_activity
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -27,8 +40,8 @@ def register_user(payload: UserRegister, db: Session = Depends(get_db)) -> AuthR
         full_name=payload.full_name.strip(),
         email=payload.email.lower(),
         hashed_password=hash_password(payload.password),
-        role=payload.role,
-        avatar_color="#F97316" if payload.role == "admin" else "#6366F1",
+        role="developer",
+        avatar_color="#6366F1",
     )
     db.add(user)
     db.flush()
@@ -105,3 +118,28 @@ def list_users(
     """List active users for project and issue assignment."""
     users = db.query(User).filter(User.is_active.is_(True)).order_by(User.full_name.asc()).all()
     return [UserOut.model_validate(u) for u in users]
+
+
+@router.put("/users/{user_id}/role", response_model=UserOut)
+def update_user_role(
+    user_id: int,
+    payload: UserRoleUpdate,
+    db: Session = Depends(get_db),
+    admin_user: User = Depends(require_admin),
+) -> UserOut:
+    """Update a user's RBAC role (admin only)."""
+    target = db.query(User).filter(User.id == user_id).first()
+    if not target:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found")
+    target.role = payload.role
+    log_activity(
+        db,
+        user_id=admin_user.id,
+        action_type="role_updated",
+        entity_type="user",
+        entity_id=target.id,
+        description=f"updated role for {target.full_name} to {payload.role}",
+    )
+    db.commit()
+    db.refresh(target)
+    return UserOut.model_validate(target)

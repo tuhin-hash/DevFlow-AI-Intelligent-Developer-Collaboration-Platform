@@ -185,10 +185,23 @@ def _heuristic_debug_assistant(
     )
 
 
+async def _resolve_model(requested_model: Optional[str]) -> str:
+    """Use requested model if provided, otherwise prefer an installed Ollama model."""
+    settings = get_settings()
+    if requested_model:
+        return requested_model
+    status = await check_ollama_status()
+    if status.available and status.models:
+        if settings.OLLAMA_DEFAULT_MODEL in status.models:
+            return settings.OLLAMA_DEFAULT_MODEL
+        return status.models[0]
+    return settings.OLLAMA_DEFAULT_MODEL
+
+
 async def run_code_review(language: str, code: str, model: Optional[str] = None) -> CodeReviewOut:
     """Run AI code review via Ollama with strict JSON validation and fallback."""
     settings = get_settings()
-    target_model = model or settings.OLLAMA_DEFAULT_MODEL
+    target_model = await _resolve_model(model)
     url = f"{settings.OLLAMA_BASE_URL.rstrip('/')}/api/generate"
 
     prompt = (
@@ -250,7 +263,7 @@ async def run_debug_assistant(
 ) -> DebugAssistantOut:
     """Run AI debugging diagnosis via Ollama with strict JSON validation and fallback."""
     settings = get_settings()
-    target_model = model or settings.OLLAMA_DEFAULT_MODEL
+    target_model = await _resolve_model(model)
     url = f"{settings.OLLAMA_BASE_URL.rstrip('/')}/api/generate"
 
     prompt = (

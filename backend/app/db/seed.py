@@ -3,6 +3,7 @@
 from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.security import hash_password
 from app.models.models import (
     Activity,
@@ -16,7 +17,9 @@ from app.models.models import (
 
 
 def seed_database(db: Session) -> None:
-    """Populate realistic demo users, projects, issues, and activities if empty."""
+    """Populate realistic demo users, projects, issues, and activities in non-production environments."""
+    if get_settings().APP_ENV.lower() == "production":
+        return
     if db.query(User).count() > 0:
         return
 

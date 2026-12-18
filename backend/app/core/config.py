@@ -2,7 +2,11 @@
 
 from functools import lru_cache
 from typing import List
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+DEFAULT_DEV_SECRET = "devflow-ai-local-dev-secret-change-in-production"
 
 
 class Settings(BaseSettings):
@@ -17,7 +21,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./devflow_ai.db"
 
     # JWT Security
-    JWT_SECRET_KEY: str = "devflow-ai-local-dev-secret-change-in-production"
+    JWT_SECRET_KEY: str = DEFAULT_DEV_SECRET
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
 
@@ -26,7 +30,7 @@ class Settings(BaseSettings):
 
     # Ollama Local LLM
     OLLAMA_BASE_URL: str = "http://127.0.0.1:11434"
-    OLLAMA_DEFAULT_MODEL: str = "llama3.2"
+    OLLAMA_DEFAULT_MODEL: str = "llama3.2:3b"
     OLLAMA_TIMEOUT_SECONDS: int = 45
 
     model_config = SettingsConfigDict(
@@ -34,6 +38,16 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
+
+    @model_validator(mode="after")
+    def validate_production_security(self) -> "Settings":
+        """Prevent running in production with unsafe default JWT secrets."""
+        if self.APP_ENV.lower() == "production":
+            if self.JWT_SECRET_KEY == DEFAULT_DEV_SECRET or len(self.JWT_SECRET_KEY) < 32:
+                raise ValueError(
+                    "JWT_SECRET_KEY must be set to a secure random string (>=32 chars) in production."
+                )
+        return self
 
     @property
     def cors_origins_list(self) -> List[str]:

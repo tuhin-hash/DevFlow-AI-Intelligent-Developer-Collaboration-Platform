@@ -64,7 +64,17 @@ def test_auth_register_login_and_me(client: TestClient):
     me_resp = client.get("/api/v1/auth/me", headers=headers)
     assert me_resp.status_code == 200
     assert me_resp.json()["email"] == "alice@devflow.ai"
-    assert me_resp.json()["role"] == "admin"
+    # Public signup must always assign developer role (prevents privilege escalation)
+    assert me_resp.json()["role"] == "developer"
+
+    # Non-admin cannot promote roles
+    user_id = me_resp.json()["id"]
+    role_resp = client.put(
+        f"/api/v1/auth/users/{user_id}/role",
+        headers=headers,
+        json={"role": "admin"},
+    )
+    assert role_resp.status_code == 403
 
     login_resp = client.post(
         "/api/v1/auth/login",

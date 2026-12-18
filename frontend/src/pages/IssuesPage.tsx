@@ -256,7 +256,9 @@ export function IssuesPage() {
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <span className="text-[11px] text-[#94A3B8]">Priority:</span>
                 <StatusBadge value={issue.priority} />
+                <span className="text-[11px] text-[#94A3B8] ml-1">Severity:</span>
                 <StatusBadge value={issue.severity} />
                 <StatusBadge value={issue.status} />
               </div>

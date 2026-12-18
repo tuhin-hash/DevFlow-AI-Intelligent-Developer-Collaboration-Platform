@@ -48,6 +48,7 @@ cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 ```
 
@@ -58,6 +59,13 @@ npm install
 npm run dev
 ```
 
+## Demo Credentials (Local Development Only)
+
+> Demo accounts are seeded automatically only when `APP_ENV` is not `production`.
+
+- **Admin**: `alex.mercer@devflow.ai` / `Admin@123`
+- **Developer**: `priya.sharma@devflow.ai` / `Dev@123`
+
 ## API Documentation
 
 - Interactive Swagger UI: `http://127.0.0.1:8000/docs`
@@ -65,7 +73,24 @@ npm run dev
 
 ## Testing
 
-See [docs/testing.md](docs/testing.md) for backend and frontend test commands.
+See [docs/testing.md](docs/testing.md) for full details.
+
+```powershell
+# Backend integration tests (9 tests)
+cd backend
+.\.venv\Scripts\pytest.exe tests -v
+
+# Frontend unit & component tests (4 tests) + production build
+cd frontend
+npm test -- --run
+npm run build
+```
+
+## Known Limitations
+
+- **PostgreSQL Runtime**: Tested locally against SQLite (`devflow_ai.db`) with SQLAlchemy 2.0 + `psycopg` configured for PostgreSQL via `DATABASE_URL`.
+- **AI Advisory Output**: Local LLM code reviews and debugging suggestions depend on the installed Ollama model (e.g. `llama3.2:3b`) and fall back to static heuristics when Ollama is offline; outputs are advisory and do not guarantee correctness.
+- **Single-Node Scope**: Designed for single-instance deployment without distributed WebSocket pub/sub.
 
 ## Future Improvements
 

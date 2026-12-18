@@ -128,7 +128,7 @@ export function CodeReviewerPage() {
                 id="review-model"
                 value={selectedModel}
                 onChange={(e) => setSelectedModel(e.target.value)}
-                className="devflow-input"
+                className="devflow-input h-[42px] truncate"
               >
                 {aiStatus && aiStatus.models.length > 0 ? (
                   aiStatus.models.map((m) => (

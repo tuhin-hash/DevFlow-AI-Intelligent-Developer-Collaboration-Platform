@@ -106,7 +106,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-[#0B1120] text-[#F8FAFC] flex">
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:block shrink-0">{sidebarContent}</aside>
+      <aside className="hidden lg:block shrink-0 sticky top-0 h-screen">{sidebarContent}</aside>
 
       {/* Mobile Drawer */}
       {mobileOpen && (

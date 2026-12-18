@@ -211,7 +211,7 @@ export function DebugAssistantPage() {
                   <h3 className="text-xs font-semibold uppercase tracking-wider text-[#94A3B8] mb-1.5">
                     Corrected Code
                   </h3>
-                  <pre className="p-3 rounded-lg bg-[#0B1120] border border-slate-800 text-xs font-mono text-emerald-300 overflow-x-auto">
+                  <pre className="p-3 rounded-lg bg-[#0B1120] border border-slate-800 text-xs font-mono text-emerald-300 whitespace-pre-wrap break-words overflow-x-auto">
                     {result.corrected_code}
                   </pre>
                 </div>

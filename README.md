@@ -34,6 +34,10 @@ React + TypeScript (Vite) ──HTTP/JSON (JWT)──▶ FastAPI REST API ──
                                                        └──▶ Ollama Local API (127.0.0.1:11434)
 ```
 
+## Screenshots
+
+![DevFlow AI Preview](docs/screenshots/devflow-ai-preview.png)
+
 ## Installation & Quick Start
 
 See [docs/setup-guide.md](docs/setup-guide.md) for detailed instructions.

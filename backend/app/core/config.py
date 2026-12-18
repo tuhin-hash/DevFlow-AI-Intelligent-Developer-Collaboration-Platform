@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     # Ollama Local LLM
     OLLAMA_BASE_URL: str = "http://127.0.0.1:11434"
     OLLAMA_DEFAULT_MODEL: str = "llama3.2:3b"
-    OLLAMA_TIMEOUT_SECONDS: int = 45
+    OLLAMA_TIMEOUT_SECONDS: int = 90
 
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),

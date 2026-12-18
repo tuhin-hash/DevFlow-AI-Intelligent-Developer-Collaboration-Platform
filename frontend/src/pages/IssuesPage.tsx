@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Plus, Search, MessageSquare, History, X, Bug } from "lucide-react";
 import { api } from "../services/api";
 import type {
@@ -22,6 +22,7 @@ export function IssuesPage() {
   const [loading, setLoading] = useState(true);
 
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("");
   const [projectFilter, setProjectFilter] = useState("");
@@ -42,7 +43,7 @@ export function IssuesPage() {
   const loadIssues = async () => {
     try {
       const data = await api.listIssues({
-        search: search || undefined,
+        search: debouncedSearch || undefined,
         status: statusFilter || undefined,
         priority: priorityFilter || undefined,
         project_id: projectFilter ? Number(projectFilter) : undefined,
@@ -56,6 +57,11 @@ export function IssuesPage() {
   };
 
   useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
     Promise.all([api.listProjects(), api.listUsers()])
       .then(([projData, userData]) => {
         setProjects(projData);
@@ -67,7 +73,7 @@ export function IssuesPage() {
 
   useEffect(() => {
     loadIssues();
-  }, [search, statusFilter, priorityFilter, projectFilter]);
+  }, [debouncedSearch, statusFilter, priorityFilter, projectFilter]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,9 +143,15 @@ export function IssuesPage() {
     }
   };
 
-  const openCount = issues.filter((i) => i.status === "open").length;
-  const inProgressCount = issues.filter((i) => i.status === "in_progress").length;
-  const resolvedCount = issues.filter((i) => i.status === "resolved" || i.status === "closed").length;
+  const openCount = useMemo(() => issues.filter((i) => i.status === "open").length, [issues]);
+  const inProgressCount = useMemo(
+    () => issues.filter((i) => i.status === "in_progress").length,
+    [issues]
+  );
+  const resolvedCount = useMemo(
+    () => issues.filter((i) => i.status === "resolved" || i.status === "closed").length,
+    [issues]
+  );
 
   return (
     <div className="space-y-6">
@@ -240,9 +252,9 @@ export function IssuesPage() {
               className="devflow-card p-4 hover:border-slate-700 cursor-pointer transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4"
             >
               <div className="space-y-1.5 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-mono text-[#94A3B8]">#{issue.id}</span>
-                  <h3 className="font-semibold text-[#F8FAFC] truncate">{issue.title}</h3>
+                <div className="flex items-start gap-2">
+                  <span className="text-xs font-mono text-[#94A3B8] shrink-0 mt-0.5">#{issue.id}</span>
+                  <h3 className="font-semibold text-[#F8FAFC] line-clamp-2">{issue.title}</h3>
                 </div>
                 <p className="text-xs text-[#94A3B8] line-clamp-1">{issue.description}</p>
                 <div className="flex flex-wrap items-center gap-3 text-xs text-[#94A3B8] pt-1">

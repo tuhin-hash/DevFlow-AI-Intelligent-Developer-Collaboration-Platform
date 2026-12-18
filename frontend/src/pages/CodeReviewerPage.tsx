@@ -91,7 +91,7 @@ export function CodeReviewerPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#111827] border border-slate-800 text-xs">
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#111827] border border-slate-800 text-xs whitespace-nowrap shrink-0">
           <Cpu className={`w-3.5 h-3.5 ${aiStatus?.available ? "text-emerald-400" : "text-amber-400"}`} />
           <span className="text-[#94A3B8]">
             {aiStatus?.available

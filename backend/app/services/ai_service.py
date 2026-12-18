@@ -222,7 +222,13 @@ async def run_code_review(language: str, code: str, model: Optional[str] = None)
         async with httpx.AsyncClient(timeout=float(settings.OLLAMA_TIMEOUT_SECONDS)) as client:
             resp = await client.post(
                 url,
-                json={"model": target_model, "prompt": prompt, "stream": False, "format": "json"},
+                json={
+                    "model": target_model,
+                    "prompt": prompt,
+                    "stream": False,
+                    "format": "json",
+                    "keep_alive": "10m",
+                },
             )
             resp.raise_for_status()
             raw_response = resp.json().get("response", "")
@@ -285,7 +291,13 @@ async def run_debug_assistant(
         async with httpx.AsyncClient(timeout=float(settings.OLLAMA_TIMEOUT_SECONDS)) as client:
             resp = await client.post(
                 url,
-                json={"model": target_model, "prompt": prompt, "stream": False, "format": "json"},
+                json={
+                    "model": target_model,
+                    "prompt": prompt,
+                    "stream": False,
+                    "format": "json",
+                    "keep_alive": "10m",
+                },
             )
             resp.raise_for_status()
             raw_response = resp.json().get("response", "")

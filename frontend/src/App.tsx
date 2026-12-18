@@ -1,15 +1,28 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { ToastProvider } from "./context/ToastContext";
 import { Layout } from "./components/Layout";
 import { LoginPage } from "./pages/LoginPage";
-import { DashboardPage } from "./pages/DashboardPage";
-import { ProjectsPage } from "./pages/ProjectsPage";
-import { IssuesPage } from "./pages/IssuesPage";
-import { CodeReviewerPage } from "./pages/CodeReviewerPage";
-import { DebugAssistantPage } from "./pages/DebugAssistantPage";
-import { ProfilePage } from "./pages/ProfilePage";
+
+const DashboardPage = lazy(() =>
+  import("./pages/DashboardPage").then((m) => ({ default: m.DashboardPage }))
+);
+const ProjectsPage = lazy(() =>
+  import("./pages/ProjectsPage").then((m) => ({ default: m.ProjectsPage }))
+);
+const IssuesPage = lazy(() =>
+  import("./pages/IssuesPage").then((m) => ({ default: m.IssuesPage }))
+);
+const CodeReviewerPage = lazy(() =>
+  import("./pages/CodeReviewerPage").then((m) => ({ default: m.CodeReviewerPage }))
+);
+const DebugAssistantPage = lazy(() =>
+  import("./pages/DebugAssistantPage").then((m) => ({ default: m.DebugAssistantPage }))
+);
+const ProfilePage = lazy(() =>
+  import("./pages/ProfilePage").then((m) => ({ default: m.ProfilePage }))
+);
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -23,7 +36,17 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   if (!user) {
     return <Navigate to="/login" replace />;
   }
-  return <Layout>{children}</Layout>;
+  return (
+    <Layout>
+      <Suspense
+        fallback={
+          <div className="py-12 text-center text-sm text-[#94A3B8]">Loading module...</div>
+        }
+      >
+        {children}
+      </Suspense>
+    </Layout>
+  );
 }
 
 export function AppRoutes() {

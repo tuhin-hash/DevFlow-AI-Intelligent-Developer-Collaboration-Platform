@@ -1,0 +1,221 @@
+"""End-to-end Pytest integration tests for DevFlow AI backend."""
+
+import os
+import tempfile
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+# Use an isolated temporary SQLite database for tests
+_test_db_fd, _test_db_path = tempfile.mkstemp(suffix=".db")
+os.close(_test_db_fd)
+TEST_DATABASE_URL = f"sqlite:///{_test_db_path}"
+
+from app.db.session import Base, get_db  # noqa: E402
+from app.main import app  # noqa: E402
+
+test_engine = create_engine(TEST_DATABASE_URL, connect_args={"check_same_thread": False})
+TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=test_engine)
+
+
+def override_get_db():
+    db = TestingSessionLocal()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+app.dependency_overrides[get_db] = override_get_db
+
+
+@pytest.fixture(autouse=True)
+def reset_db():
+    Base.metadata.drop_all(bind=test_engine)
+    Base.metadata.create_all(bind=test_engine)
+    yield
+
+
+@pytest.fixture
+def client():
+    with TestClient(app) as c:
+        yield c
+
+
+def _register_and_headers(client: TestClient, email: str, role: str = "developer") -> dict:
+    resp = client.post(
+        "/api/v1/auth/register",
+        json={
+            "full_name": "Test Engineer",
+            "email": email,
+            "password": "Password123!",
+            "role": role,
+        },
+    )
+    assert resp.status_code == 201
+    token = resp.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_auth_register_login_and_me(client: TestClient):
+    headers = _register_and_headers(client, "alice@devflow.ai", role="admin")
+
+    me_resp = client.get("/api/v1/auth/me", headers=headers)
+    assert me_resp.status_code == 200
+    assert me_resp.json()["email"] == "alice@devflow.ai"
+    assert me_resp.json()["role"] == "admin"
+
+    login_resp = client.post(
+        "/api/v1/auth/login",
+        json={"email": "alice@devflow.ai", "password": "Password123!"},
+    )
+    assert login_resp.status_code == 200
+    assert "access_token" in login_resp.json()
+
+    bad_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": "alice@devflow.ai", "password": "wrong"},
+    )
+    assert bad_login.status_code == 401
+
+    unauth = client.get("/api/v1/auth/me")
+    assert unauth.status_code == 401
+
+
+def test_project_crud_and_authorization(client: TestClient):
+    owner_headers = _register_and_headers(client, "owner@devflow.ai", role="developer")
+    other_headers = _register_and_headers(client, "other@devflow.ai", role="developer")
+
+    create_resp = client.post(
+        "/api/v1/projects",
+        headers=owner_headers,
+        json={
+            "name": "API Gateway",
+            "description": "Core routing service",
+            "status": "active",
+            "deadline": "2027-01-30",
+            "member_ids": [],
+        },
+    )
+    assert create_resp.status_code == 201
+    proj_id = create_resp.json()["id"]
+
+    list_resp = client.get("/api/v1/projects", headers=owner_headers)
+    assert list_resp.status_code == 200
+    assert len(list_resp.json()) == 1
+
+    # Non-owner developer cannot delete
+    forbidden = client.delete(f"/api/v1/projects/{proj_id}", headers=other_headers)
+    assert forbidden.status_code == 403
+
+    # Owner can update and delete
+    update_resp = client.put(
+        f"/api/v1/projects/{proj_id}",
+        headers=owner_headers,
+        json={"status": "completed"},
+    )
+    assert update_resp.status_code == 200
+    assert update_resp.json()["status"] == "completed"
+
+    del_resp = client.delete(f"/api/v1/projects/{proj_id}", headers=owner_headers)
+    assert del_resp.status_code == 204
+
+
+def test_issue_lifecycle_and_analytics(client: TestClient):
+    headers = _register_and_headers(client, "dev@devflow.ai", role="developer")
+
+    proj = client.post(
+        "/api/v1/projects",
+        headers=headers,
+        json={
+            "name": "Analytics Core",
+            "description": "Metrics engine",
+            "status": "active",
+            "member_ids": [],
+        },
+    ).json()
+
+    issue_resp = client.post(
+        "/api/v1/issues",
+        headers=headers,
+        json={
+            "title": "Fix division by zero in metrics",
+            "description": "Empty project causes ZeroDivisionError",
+            "priority": "high",
+            "severity": "major",
+            "project_id": proj["id"],
+            "assignee_id": None,
+        },
+    )
+    assert issue_resp.status_code == 201
+    issue_id = issue_resp.json()["id"]
+
+    # Update status to resolved
+    upd = client.put(
+        f"/api/v1/issues/{issue_id}",
+        headers=headers,
+        json={"status": "resolved"},
+    )
+    assert upd.status_code == 200
+    assert upd.json()["status"] == "resolved"
+
+    # Add comment
+    cmt = client.post(
+        f"/api/v1/issues/{issue_id}/comments",
+        headers=headers,
+        json={"content": "Added guard for total == 0."},
+    )
+    assert cmt.status_code == 201
+
+    detail = client.get(f"/api/v1/issues/{issue_id}", headers=headers).json()
+    assert len(detail["comments"]) == 1
+    assert len(detail["history"]) == 1
+
+    # Verify real database analytics
+    analytics = client.get("/api/v1/analytics/overview", headers=headers).json()
+    assert analytics["total_projects"] == 1
+    assert analytics["total_issues"] == 1
+    assert analytics["resolved_issues"] == 1
+    assert analytics["task_completion_percentage"] == 100.0
+
+    activities = client.get("/api/v1/activities", headers=headers).json()
+    assert len(activities) >= 3
+
+
+def test_ai_code_review_and_debug_fallback(client: TestClient, monkeypatch):
+    headers = _register_and_headers(client, "ai@devflow.ai", role="developer")
+
+    # Point Ollama to an unreachable port to verify graceful fallback
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://127.0.0.1:19999")
+    from app.core.config import get_settings
+
+    get_settings.cache_clear()
+
+    review = client.post(
+        "/api/v1/ai/code-review",
+        headers=headers,
+        json={
+            "language": "python",
+            "code": 'query = f"SELECT * FROM users WHERE id = {uid}"',
+        },
+    )
+    assert review.status_code == 200
+    body = review.json()
+    assert body["is_fallback"] is True
+    assert len(body["issues"]) >= 1
+    assert "do not guarantee correctness" in body["disclaimer"].lower()
+
+    debug = client.post(
+        "/api/v1/ai/debug",
+        headers=headers,
+        json={
+            "language": "python",
+            "error_message": "TypeError: 'NoneType' object is not subscriptable",
+            "stack_trace": "line 10",
+            "code_snippet": "return row['id']",
+        },
+    )
+    assert debug.status_code == 200
+    assert debug.json()["is_fallback"] is True
+    assert len(debug.json()["possible_fixes"]) >= 1

@@ -10,3 +10,21 @@
 6. **`issue_history`**: `id` (PK), `issue_id` (FK -> `issues.id`), `changed_by_id` (FK -> `users.id`), `field_name`, `old_value`, `new_value`, `created_at`.
 7. **`activities`**: `id` (PK), `user_id` (FK -> `users.id`), `action_type`, `entity_type`, `entity_id`, `description`, `created_at`.
 8. **`ai_review_history`**: `id` (PK), `user_id` (FK -> `users.id`), `mode` (`code_review` | `debug_assistant`), `language`, `model_used`, `input_snippet`, `response_json`, `status` (`success` | `fallback` | `error`), `created_at`.
+
+## PostgreSQL Reproducible Setup & Migration Verification
+
+1. Start PostgreSQL 16 using the provided Compose file:
+   ```powershell
+   docker compose -f docker-compose.postgres.yml up -d
+   ```
+2. Point `DATABASE_URL` to PostgreSQL and apply Alembic migrations:
+   ```powershell
+   $env:DATABASE_URL="postgresql+psycopg://postgres:devflow_local_pg@localhost:5432/devflow_ai"
+   cd backend
+   .\.venv\Scripts\alembic.exe upgrade head
+   ```
+3. To inspect the exact PostgreSQL DDL offline without a running server:
+   ```powershell
+   $env:DATABASE_URL="postgresql+psycopg://postgres:postgres@localhost:5432/devflow_ai"
+   .\.venv\Scripts\alembic.exe upgrade head --sql
+   ```
